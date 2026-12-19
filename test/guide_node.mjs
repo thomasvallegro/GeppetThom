@@ -1,0 +1,8 @@
+import fs from 'fs'; import { parseSTL, partStats } from '../src/core.js'; import { buildGuide } from '../src/guide.js';
+const dir = process.argv[2]; const rep = JSON.parse(fs.readFileSync(dir + '/report.json', 'utf8'));
+const names = { head: 'testa', cap: 'calotta', jaw: 'mandibola', handle: 'manico', ring: 'anello', pulley: 'puleggia', capocorda: 'capocorda', rod: 'asta' };
+const stats = {}; for (const [k, n] of Object.entries(names)) { const s = parseSTL(fs.readFileSync(`${dir}/${n}.stl`).buffer.slice(0)); stats[k] = partStats(s.pos, s.tri); }
+const jpg = (f, cap, maxW) => { const b = fs.readFileSync(f); let i = 2; while (i < b.length) { if (b[i] !== 0xFF) { i++; continue; } const mk = b[i + 1]; if (mk >= 0xC0 && mk <= 0xC3) return { data: new Uint8Array(b), h: b.readUInt16BE(i + 5), w: b.readUInt16BE(i + 7), caption: cap, maxW }; i += 2 + b.readUInt16BE(i + 2); } throw new Error('JPEG non valido ' + f); };
+const figDir = process.argv[4]; const images = figDir ? [jpg(figDir + '/fig1_pupazzo.jpg', 'Il pupazzo generato dal tuo modello (bocca chiusa).', 330), jpg(figDir + '/fig2_testa_chiusa.jpg', 'La testa, bocca chiusa.', 300), jpg(figDir + '/fig3_testa_aperta.jpg', "La testa con l'anello a fine corsa: la mandibola scende di 20,8 mm.", 300), jpg(figDir + '/fig4_sezione.jpg', 'Sezione a x = 0: asta, puleggia, collo cavo e uscita del filo a metà.', 250)] : [];
+const pdf = buildGuide({ images,  report: rep, anchors: rep.numbers.anchors, cfg: { headWidth: 100, wall: 2.4, cutZ: -15, slack: 8, neckLen: 250, neckR: 10, handleBoreR: 10.3, ringIn: 10, ringDrop: 17.5, cordHole: 1.5, holeR: 1, capocordaUp: 37.1 }, stats });
+fs.writeFileSync(process.argv[3], pdf); console.log('pdf', pdf.length);

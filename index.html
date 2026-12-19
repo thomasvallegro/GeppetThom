@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeppetThom</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body>
+<header><h1>GeppetThom</h1><p>Da una scultura (testa + mandibola) a un pupazzo a corda con mandibola mobile. Tutto gira nel tuo browser: nessun file viene caricato altrove.</p></header>
+<main>
+  <section class="panel" id="controls">
+    <h2>1. Modello</h2>
+    <label class="file">Scegli un OBJ (Nomad) oppure due STL (testa, mandibola)
+      <input id="file" type="file" accept=".obj,.stl" multiple></label>
+    <div id="objs" hidden>
+      <label>Testa <select id="headObject"></select></label>
+      <label>Mandibola <select id="jawObject"></select></label>
+      <p class="hint" id="objinfo"></p>
+    </div>
+    <h2>2. Parametri</h2>
+    <p class="hint">Valori iniziali tarati su un primo modello. Lascia vuoto un campo "auto" per farlo rilevare. Dopo la generazione leggi il report: le ancore rilevate e i controlli di collisione.</p>
+    <div id="params"></div>
+    <div class="row"><button id="cfgSave" type="button">Salva config</button><label class="btn">Carica config<input id="cfgLoad" type="file" accept=".json" hidden></label></div>
+    <h2>3. Genera</h2>
+    <button id="go" disabled>Genera il pupazzo</button>
+    <progress id="prog" value="0" max="1" hidden></progress>
+    <pre id="log"></pre>
+  </section>
+  <section class="panel" id="viewpanel">
+    <div id="view"></div>
+    <div class="row" id="vctrl" hidden>
+      <label>Anello (corda) <input id="ringS" type="range" min="0" max="1" step="0.01" value="0"></label>
+      <label><input id="sect" type="checkbox"> Sezione (x=0)</label>
+      <label><input id="wire" type="checkbox"> Mesh</label>
+    </div>
+    <div id="out" hidden>
+      <button id="dl">Scarica ZIP (STL + SolidCraft)</button> <button id="guide">Scarica guida PDF personalizzata</button>
+      <div id="rep"></div>
+    </div>
+  </section>
+</main>
+<footer>GeppetThom · MIT · <a href="https://github.com/thomasvallegro/GeppetThom">GitHub</a></footer>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+# GeppetThom
+
+Da una scultura (testa + mandibola) a un **pupazzo a corda con mandibola mobile**, pronto da stampare in 3D e da simulare in SolidCraft.
+Gira interamente nel browser (GitHub Pages): apri la pagina, carica il modello, scarica lo ZIP.
+
+**Pagina:** https://thomasvallegro.github.io/GeppetThom/
+
+## Cosa fa
+1. Legge un OBJ di Nomad con almeno due oggetti (testa e mandibola) oppure due STL.
+2. Scala la testa a 100 mm di larghezza e ne ricava un guscio cavo (voxel + distanza + level set), anche se la mesh ha piccoli buchi.
+3. Taglia la mandibola dove la testa la tocca lungo la corsa verticale.
+4. Costruisce: fronte e calotta della testa, asta con capocorda, puleggia, collo-asta cavo (250 mm), manico a manicotto con scanalatura, anello da dito.
+5. Il filo teso apre la bocca, il filo lasco la chiude (il ritorno e' affidato a un elastico, da montare: non e' modellato).
+6. Controlla le collisioni lungo la corsa e le riporta nel report.
+7. Esporta STL (frame originale e Z-up per SolidCraft), `report.json`, `config.json` e `solidcraft_batch.json` (giunti, collegamenti di moto, studio di moto).
+
+## Uso
+- Online: https://thomasvallegro.github.io/GeppetThom/
+- Locale: `python3 -m http.server` nella cartella del repo e apri `http://localhost:8000`.
+- Da riga di comando (Node 20+): `node test/run_node.mjs modello.obj cartella_uscita`
+
+## Limiti noti (leggili)
+- I valori iniziali dei parametri sono tarati su **un solo modello**. Le ancore principali (posizione z dell'asta, palato, volta cranica, quota della mandibola) vengono rilevate dalla geometria; le altre sono offset dal palato e dall'asta (vedi `DEFAULTS` in `src/core.js`). Su teste molto diverse vanno controllate: il report mostra ogni ancora e le collisioni.
+- Orientamento atteso: Y su, volto verso +Z (esportazione di Nomad). Altri orientamenti non sono ancora gestiti.
+- Non sono dimensionati l'elastico di ritorno, la boccola dove il filo gira a 90 gradi, il carico laterale sull'asta; le tolleranze sono teoriche (nessuna prova di stampa).
+- La collisione e' calcolata solo con le booleane (volume di intersezione), non con una simulazione dinamica.
+- La mesh del guscio e' pesante (centinaia di migliaia di triangoli): lo ZIP puo' superare i 100 MB.
+- Il rapporto di trasmissione puleggia (17 gradi/mm) nello script SolidCraft e' approssimato.
+
+## SolidCraft
+Nel ZIP, `solidcraft_batch.json` contiene i comandi (`file.insert_mesh`, `joint.*`, `motion.study`). Sostituisci `{DIR}` con il percorso assoluto di `z_up_solidcraft` ed eseguili in ordine, ad esempio con il server MCP di SolidCraft o con `solidcraft-cli run`.
+
+## Licenza
+MIT. Librerie incluse in `vendor/`: manifold-3d (Apache-2.0), three.js (MIT).
