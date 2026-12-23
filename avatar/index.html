@@ -49,6 +49,10 @@
     <label>Smorzamento (ms) <output></output><input id="tau" type="range" min="0" max="200" step="5" value="50"></label>
     <label class="spunta"><input id="specchio" type="checkbox" checked> Movimento a specchio</label>
   </fieldset>
+  <fieldset><legend>Senza webcam</legend>
+    <label class="spunta"><input id="demo" type="checkbox" checked> Movimento automatico (demo in loop)</label>
+    <p class="nota">Il pupazzo cambia espressione da solo finché la webcam non trova il volto. Se muovi un cursore qui sotto, la demo si ferma.</p>
+  </fieldset>
   <fieldset id="manuale"><legend>Prova manuale (senza webcam)</legend>
     <label>jawOpen <output></output><input id="pJaw" type="range" min="0" max="1" step="0.01" value="0"></label>
     <label>Imbardata (°) <output></output><input id="pYaw" type="range" min="-60" max="60" step="1" value="0"></label>
@@ -62,7 +66,7 @@
   <fieldset><legend>Overlay per OBS</legend>
     <label>Sfondo <select id="sfondo"><option value="">Trasparente (Sorgente browser)</option><option value="00ff00">Verde (Cattura finestra + Chroma key)</option></select></label>
     <div class="riga"><button id="apri" type="button">Apri overlay</button><button id="copia" type="button">Copia link</button></div>
-    <p class="nota">Il link conserva le regolazioni qui sopra. Nell’overlay la webcam parte da sola; guarda dritto all’avvio, oppure premi C per ricalibrare. Un .obj caricato qui compare nell’overlay solo se lo apri da questo stesso browser: per una Sorgente browser di OBS vale il modello predefinito.</p>
+    <p class="nota">Il link conserva le regolazioni qui sopra. Nell’overlay la webcam parte da sola e, finché non trova un volto, il pupazzo si muove in automatico; guarda dritto all’avvio, oppure premi C per ricalibrare. Un .obj caricato qui compare nell’overlay solo se lo apri da questo stesso browser: per una Sorgente browser di OBS vale il modello predefinito.</p>
   </fieldset>
   <p class="nota">Il video è elaborato nel browser e non viene registrato.</p>
 </aside>

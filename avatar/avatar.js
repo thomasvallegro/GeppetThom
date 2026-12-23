@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RUOLI, leggiGLB, leggiOBJ, ruoliDaiNomi, costruisci, muoviSopracciglio, ricorda, ricordato, dimentica } from './modello.js';
+import { posaDemo } from './demo.js';
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODELLO = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -17,6 +18,7 @@ const overlay = query.get('overlay') === '1';
 const sfondo = /^[0-9a-f]{6}$/i.test(query.get('sfondo') ?? '') ? '#' + query.get('sfondo') : null;
 for (const id of REGOLAZIONI) if (query.has(id) && Number.isFinite(+query.get(id))) $(id).value = query.get(id);
 if (query.has('specchio')) $('specchio').checked = query.get('specchio') !== '0';
+if (query.has('demo')) $('demo').checked = query.get('demo') !== '0';
 if (overlay) {
   document.documentElement.classList.add('overlay');
   if (sfondo) document.documentElement.style.setProperty('--sfondo', sfondo);
@@ -58,6 +60,8 @@ const sguardo0 = { x: 0, y: 0 };                           // sguardo nella posa
 let sopr0 = [0, 0, 0, 0];                                  // sopracciglia nella posa neutra: [alza sin., inclina sin., alza des., inclina des.]
 const attuale = { q: new THREE.Quaternion(), jaw: 0, occX: 0, occY: 0, sopr: [0, 0, 0, 0] };  // valori smorzati
 let attivo = false, voltoVisto = false, daCalibrare = 0;
+let agganciato = false;                                    // la webcam comanda solo dopo aver trovato (e in overlay calibrato) il volto
+let sorgente = null, passaggio = 0;                        // chi muove l'avatar; passaggio 1 -> 0 ammorbidisce il cambio
 
 const corsaDaJaw = j => THREE.MathUtils.clamp((j - num('soglia')) / (num('pieno') - num('soglia')), 0, 1);
 
@@ -80,20 +84,27 @@ function leggi(risultato) {
 const _t = new THREE.Quaternion(), _e = new THREE.Euler();
 function applica(dt) {
   let jaw, ox, oy, so;
-  if (attivo) {
+  const ora = agganciato ? 'webcam' : $('demo').checked ? 'demo' : 'manuale';
+  if (ora !== sorgente) { if (sorgente) passaggio = 1; sorgente = ora; }
+  passaggio = Math.max(0, passaggio - dt / 1.2);
+  const r = THREE.MathUtils.degToRad;
+  if (ora === 'webcam') {
     _t.copy(misura.q).multiply(neutro);
     if ($('specchio').checked) _t.set(_t.x, -_t.y, -_t.z, _t.w);   // riflessione sul piano sagittale
     jaw = misura.jaw;
     ox = (misura.occX - sguardo0.x) * ($('specchio').checked ? -1 : 1); oy = misura.occY - sguardo0.y;
     so = misura.sopr.map((v, i) => v - sopr0[i]);
     if ($('specchio').checked) so = [so[2], so[3], so[0], so[1]];
+  } else if (ora === 'demo') {
+    const d = posaDemo(performance.now() / 1000);
+    _t.setFromEuler(_e.set(r(d.pitch), r(d.yaw), r(d.roll), 'YXZ'));
+    jaw = num('soglia') + d.bocca * (num('pieno') - num('soglia')); [ox, oy] = d.occhi; so = d.sopr;
   } else {
-    const r = THREE.MathUtils.degToRad;
     _t.setFromEuler(_e.set(r(num('pPitch')), r(num('pYaw')), r(num('pRoll')), 'YXZ'));
     jaw = num('pJaw'); ox = num('pOcX'); oy = num('pOcY');
     so = [num('pSoA'), num('pSoI'), num('pSoA'), num('pSoI')];
   }
-  const tau = num('tau') / 1000, a = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
+  const tau = Math.max(num('tau') / 1000, 0.3 * passaggio), a = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
   attuale.q.slerp(_t, a);
   attuale.jaw += (corsaDaJaw(jaw) - attuale.jaw) * a;
   testa.quaternion.copy(attuale.q);
@@ -133,30 +144,45 @@ let landmarker, flusso, ultimoTempo = -1, conta = 0, daQuando = 0;
 
 function ferma(messaggio) {
   flusso?.getTracks().forEach(t => t.stop());
-  flusso = null; attivo = false; voltoVisto = false; video.hidden = true;
+  flusso = null; attivo = false; voltoVisto = false; agganciato = false; video.hidden = true;
   $('manuale').disabled = false; $('calibra').disabled = true;
   $('avvia').textContent = 'Avvia webcam'; $('mFps').textContent = '–';
-  document.documentElement.classList.remove('pronto');
   stato(messaggio);
 }
+const senzaWebcam = () => $('demo').checked ? 'Movimento automatico attivo.' : 'Prova manuale attiva.';
+// In overlay il testo compare solo se non c'e' la demo o, per 6 secondi, se la webcam non parte.
+let nascondi;
+function avviso(visibile) {
+  if (!overlay) return;
+  clearTimeout(nascondi);
+  document.documentElement.classList.toggle('pronto', !visibile);
+  if (visibile) nascondi = setTimeout(() => document.documentElement.classList.add('pronto'), 6000);
+}
 
+let riprova;
 async function avvia() {
-  if (flusso) return ferma('Webcam ferma. Prova manuale attiva.');
+  clearTimeout(riprova);
+  if (flusso) return ferma('Webcam ferma. ' + senzaWebcam());
   $('avvia').disabled = true;
   try {
     stato('Carico il tracciamento…');
     landmarker ??= await creaLandmarker('VIDEO');
     stato('Consenti l’uso della webcam.');
     flusso = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    flusso.getVideoTracks()[0].onended = () => { ferma('Webcam scollegata. ' + senzaWebcam()); riprovaDopo(); };
     video.srcObject = flusso; video.hidden = false; await video.play();
-    attivo = true; daCalibrare = overlay ? 15 : 0; ultimoTempo = -1; conta = 0; daQuando = performance.now();
+    attivo = true; agganciato = false; daCalibrare = overlay ? 15 : 0; ultimoTempo = -1; conta = 0; daQuando = performance.now();
     $('manuale').disabled = true; $('avvia').textContent = 'Ferma webcam';
     stato('Cerco il volto…');
   } catch (e) {
     ferma(e.name === 'NotAllowedError' ? 'Webcam non consentita dal browser.'
         : e.name === 'NotFoundError' ? 'Nessuna webcam trovata.' : 'Errore: ' + e.message);
+    if (e.name !== 'NotFoundError' || !$('demo').checked) avviso(true);   // senza videocamera la demo e' il comportamento previsto
+    if (e.name !== 'NotAllowedError') riprovaDopo();
   } finally { $('avvia').disabled = false; }
 }
+// In overlay nessuno puo' premere il pulsante: se la webcam manca o e' occupata si ritenta da soli.
+function riprovaDopo() { if (overlay) { clearTimeout(riprova); riprova = setTimeout(() => { if (!flusso && !$('avvia').disabled) avvia(); }, 10000); } }
 $('avvia').onclick = avvia;
 const calibra = () => {
   if (!voltoVisto) return;
@@ -170,9 +196,9 @@ function traccia(ora) {
   ultimoTempo = video.currentTime;
   leggi(landmarker.detectForVideo(video, ora));
   if (voltoVisto && daCalibrare && --daCalibrare === 0) calibra();   // in overlay: posa neutra dopo 15 rilevamenti
-  if (voltoVisto) document.documentElement.classList.add('pronto');
+  if (voltoVisto && !daCalibrare) agganciato = true;
   $('calibra').disabled = !voltoVisto;
-  stato(voltoVisto ? 'Tracciamento attivo.' : 'Volto non visibile: mantengo l’ultima posa.');
+  stato(voltoVisto ? 'Tracciamento attivo.' : agganciato ? 'Volto non visibile: mantengo l’ultima posa.' : 'Cerco il volto…');
   if (++conta && ora - daQuando > 1000) {
     $('mFps').textContent = Math.round(conta * 1000 / (ora - daQuando)); conta = 0; daQuando = ora;
   }
@@ -192,6 +218,7 @@ function linkOverlay() {
   if ($('sfondo').value) u.searchParams.set('sfondo', $('sfondo').value);
   for (const id of REGOLAZIONI) u.searchParams.set(id, $(id).value);
   u.searchParams.set('specchio', $('specchio').checked ? '1' : '0');
+  u.searchParams.set('demo', $('demo').checked ? '1' : '0');
   return u.href;
 }
 $('apri').onclick = () => {
@@ -202,6 +229,9 @@ $('copia').onclick = async () => {
   try { await navigator.clipboard.writeText(linkOverlay()); stato('Link overlay copiato.'); }
   catch { prompt('Copia il link:', linkOverlay()); }
 };
+// Toccare un cursore della prova manuale spegne la demo
+for (const i of document.querySelectorAll('#manuale input[type=range]')) i.addEventListener('input', () => { $('demo').checked = false; });
+$('demo').onchange = () => stato(senzaWebcam());
 const specchia = () => video.classList.toggle('specchio', $('specchio').checked);
 $('specchio').onchange = specchia; specchia();
 
@@ -267,10 +297,10 @@ try {
   if (m) { correnti = m.oggetti; ruoli = m.ruoli; nomeFile = m.nome; try { monta(); mostraRuoli(); } catch { await predefinito(); } }
   else await predefinito();
   $('avvia').disabled = false;
-  stato('Modello pronto. Prova manuale attiva.');
-  if (overlay) avvia();
+  stato('Modello pronto. ' + senzaWebcam());
+  if (overlay) { avviso(false); avvia(); }
 } catch (e) { stato('Modello non caricato: ' + e.message); }
 renderer.setAnimationLoop(ciclo);
 
 // Per le verifiche dalla console
-window.avatar = { THREE, scena, camera, renderer, testa, get modello() { return modello; }, misura, attuale, leggi, applica, creaLandmarker };
+window.avatar = { THREE, scena, camera, renderer, testa, get modello() { return modello; }, misura, attuale, get sorgente() { return sorgente; }, leggi, applica, creaLandmarker };
