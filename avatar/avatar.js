@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RUOLI, leggiGLB, leggiOBJ, ruoliDaiNomi, costruisci, muoviSopracciglio, ricorda, ricordato, dimentica } from './modello.js';
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODELLO = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -11,7 +11,7 @@ const num = id => parseFloat($(id).value);
 const stato = t => { $('stato').textContent = t; };
 
 // ---------- overlay per OBS: ?overlay=1&sfondo=00ff00&corsa=…&soglia=…&pieno=…&tau=…&specchio=0 ----------
-const REGOLAZIONI = ['corsa', 'soglia', 'pieno', 'tau'];
+const REGOLAZIONI = ['corsa', 'soglia', 'pieno', 'tau', 'occhi', 'sopr', 'soprg'];
 const query = new URLSearchParams(location.search);
 const overlay = query.get('overlay') === '1';
 const sfondo = /^[0-9a-f]{6}$/i.test(query.get('sfondo') ?? '') ? '#' + query.get('sfondo') : null;
@@ -49,12 +49,14 @@ function ridimensiona() {
 new ResizeObserver(ridimensiona).observe($('vista'));
 ridimensiona();
 
-let mascella, mascellaY0 = 0;
+let modello = null;                                 // vedi modello.js
 
 // ---------- stato del movimento ----------
-const misura = { q: new THREE.Quaternion(), jaw: 0 };      // ultima misura (soggetto, non specchiata)
+const misura = { q: new THREE.Quaternion(), jaw: 0, occX: 0, occY: 0, sopr: [0, 0, 0, 0] };   // ultima misura (soggetto, non specchiata)
 const neutro = new THREE.Quaternion();                     // inverso della posa neutra
-const attuale = { q: new THREE.Quaternion(), jaw: 0 };     // valori smorzati
+const sguardo0 = { x: 0, y: 0 };                           // sguardo nella posa neutra
+let sopr0 = [0, 0, 0, 0];                                  // sopracciglia nella posa neutra: [alza sin., inclina sin., alza des., inclina des.]
+const attuale = { q: new THREE.Quaternion(), jaw: 0, occX: 0, occY: 0, sopr: [0, 0, 0, 0] };  // valori smorzati
 let attivo = false, voltoVisto = false, daCalibrare = 0;
 
 const corsaDaJaw = j => THREE.MathUtils.clamp((j - num('soglia')) / (num('pieno') - num('soglia')), 0, 1);
@@ -63,29 +65,51 @@ const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3
 function leggi(risultato) {
   voltoVisto = risultato.faceBlendshapes?.length > 0 && risultato.facialTransformationMatrixes?.length > 0;
   if (!voltoVisto) return false;                           // volto perso: resta l'ultima posa
-  misura.jaw = risultato.faceBlendshapes[0].categories.find(c => c.categoryName === 'jawOpen').score;
+  const b = Object.fromEntries(risultato.faceBlendshapes[0].categories.map(c => [c.categoryName, c.score]));
+  misura.jaw = b.jawOpen;
+  // sguardo coniugato, media dei due occhi, da -1 a 1: x > 0 verso la sinistra del soggetto (+X), y > 0 verso l'alto
+  misura.occX = (b.eyeLookOutLeft - b.eyeLookInLeft + b.eyeLookInRight - b.eyeLookOutRight) / 2;
+  misura.occY = (b.eyeLookUpLeft - b.eyeLookDownLeft + b.eyeLookUpRight - b.eyeLookDownRight) / 2;
   _m.fromArray(risultato.facialTransformationMatrixes[0].data).decompose(_p, misura.q, _s);
+  const alza = lato => (b.browInnerUp + b['browOuterUp' + lato]) / 2 - b['browDown' + lato];
+  const inclina = lato => b.browInnerUp - b['browOuterUp' + lato] - b['browDown' + lato];   // > 0: estremita' interna piu' alta
+  misura.sopr = [alza('Left'), inclina('Left'), alza('Right'), inclina('Right')];
   return true;
 }
 
 const _t = new THREE.Quaternion(), _e = new THREE.Euler();
 function applica(dt) {
-  let jaw;
+  let jaw, ox, oy, so;
   if (attivo) {
     _t.copy(misura.q).multiply(neutro);
     if ($('specchio').checked) _t.set(_t.x, -_t.y, -_t.z, _t.w);   // riflessione sul piano sagittale
     jaw = misura.jaw;
+    ox = (misura.occX - sguardo0.x) * ($('specchio').checked ? -1 : 1); oy = misura.occY - sguardo0.y;
+    so = misura.sopr.map((v, i) => v - sopr0[i]);
+    if ($('specchio').checked) so = [so[2], so[3], so[0], so[1]];
   } else {
     const r = THREE.MathUtils.degToRad;
     _t.setFromEuler(_e.set(r(num('pPitch')), r(num('pYaw')), r(num('pRoll')), 'YXZ'));
-    jaw = num('pJaw');
+    jaw = num('pJaw'); ox = num('pOcX'); oy = num('pOcY');
+    so = [num('pSoA'), num('pSoI'), num('pSoA'), num('pSoI')];
   }
   const tau = num('tau') / 1000, a = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
   attuale.q.slerp(_t, a);
   attuale.jaw += (corsaDaJaw(jaw) - attuale.jaw) * a;
   testa.quaternion.copy(attuale.q);
+  const lim = v => THREE.MathUtils.clamp(v, -1, 1), max = THREE.MathUtils.degToRad(num('occhi'));
+  attuale.occX += (lim(ox) - attuale.occX) * a;
+  attuale.occY += (lim(oy) - attuale.occY) * a;
+  for (const o of modello?.occhi ?? []) o.rotation.set(-attuale.occY * max, attuale.occX * max, 0, 'YXZ');
+  $('mOcchi').textContent = [attuale.occX, attuale.occY].map(v => Math.round(v * num('occhi')) + '°').join(' / ');
   const corsa = attuale.jaw * num('corsa');
-  if (mascella) mascella.position.y = mascellaY0 - corsa;
+  for (const m of modello?.mascelle ?? []) m.position.y = -corsa / modello.scala;
+  attuale.sopr = attuale.sopr.map((v, i) => v + (THREE.MathUtils.clamp(so[i], -1, 1) - v) * a);
+  for (const s of modello?.sopracciglia ?? []) {
+    const k = s.lato > 0 ? 0 : 2;
+    muoviSopracciglio(s, attuale.sopr[k] * num('sopr'), attuale.sopr[k + 1] * num('soprg'), modello.scala);
+  }
+  $('mSopr').textContent = [0, 2].map(k => (attuale.sopr[k] * num('sopr') * MM_PER_UNITA).toFixed(1) + ' mm').join(' / ');
 
   $('mJaw').textContent = jaw.toFixed(2);
   $('mCorsa').textContent = (corsa * MM_PER_UNITA).toFixed(1) + ' mm';
@@ -134,7 +158,10 @@ async function avvia() {
   } finally { $('avvia').disabled = false; }
 }
 $('avvia').onclick = avvia;
-const calibra = () => { if (voltoVisto) neutro.copy(misura.q).invert(); };
+const calibra = () => {
+  if (!voltoVisto) return;
+  neutro.copy(misura.q).invert(); sguardo0.x = misura.occX; sguardo0.y = misura.occY; sopr0 = [...misura.sopr];
+};
 $('calibra').onclick = calibra;
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) calibra(); });
 
@@ -186,12 +213,59 @@ function ciclo(ora) {
   renderer.render(scena, camera);
 }
 
+// ---------- modello ----------
+let correnti = null, ruoli = [], nomeFile = null;
+function monta() {
+  const nuovo = costruisci(correnti, ruoli, PERNO);            // se fallisce resta il modello precedente
+  if (modello) {
+    testa.remove(modello.gruppo);
+    const g = new Set(correnti.map(o => o.geometria));
+    modello.gruppo.traverse(m => { if (m.isMesh) { if (!g.has(m.geometry)) m.geometry.dispose(); m.material.dispose(); } });
+  }
+  modello = nuovo; testa.add(modello.gruppo);
+  const manca = ['mascella', 'occhi', 'sopracciglia'].filter(r => !ruoli.includes(r));
+  $('nomeModello').textContent = (nomeFile ?? 'Dummy predefinito') + (modello.colori ? '' : ' – senza colori per vertice')
+    + (manca.length ? ' – non assegnati: ' + manca.join(', ') : '');
+  $('ripristina').hidden = !nomeFile;
+}
+function mostraRuoli() {
+  $('ruoli').replaceChildren(...correnti.map((o, i) => {
+    const l = document.createElement('label'), s = document.createElement('select');
+    l.textContent = o.nome; s.append(...Object.entries(RUOLI).map(([v, t]) => new Option(t, v, false, v === ruoli[i])));
+    s.onchange = () => {
+      const prima = [...ruoli];
+      if (s.value === 'testa') ruoli = ruoli.map(r => r === 'testa' ? 'fisso' : r);   // una sola testa
+      ruoli[i] = s.value;
+      try { monta(); salva(); stato('Ruoli aggiornati.'); } catch (e) { ruoli = prima; stato('Ruolo non cambiato: ' + e.message); }
+      mostraRuoli();
+    };
+    l.append(s); return l;
+  }));
+}
+const salva = () => nomeFile && ricorda({ nome: nomeFile, oggetti: correnti, ruoli }).catch(() => stato('Modello caricato, ma il browser non riesce a ricordarlo per l’overlay.'));
+async function predefinito() {
+  correnti = await leggiGLB('dummy.glb'); ruoli = ruoliDaiNomi(correnti); nomeFile = null; monta(); mostraRuoli();
+}
+$('file').onchange = async e => {
+  const file = [...e.target.files]; e.target.value = '';
+  const obj = file.filter(f => /\.obj$/i.test(f.name));
+  if (!obj.length) return stato('Scegli almeno un file .obj.');
+  const vecchi = [correnti, ruoli, nomeFile];
+  stato('Leggo ' + obj.map(f => f.name).join(', ') + '…'); $('file').disabled = true;
+  try {
+    const letti = await leggiOBJ(file);
+    if (!letti.length) throw new Error('nessuna faccia trovata');
+    correnti = letti; ruoli = ruoliDaiNomi(letti); nomeFile = obj.map(f => f.name).join(', ');
+    monta(); await salva(); stato('Modello caricato. Controlla i ruoli degli oggetti.');
+  } catch (err) { [correnti, ruoli, nomeFile] = vecchi; stato('File non caricato: ' + err.message); }
+  finally { $('file').disabled = false; mostraRuoli(); }
+};
+$('ripristina').onclick = async () => { await dimentica().catch(() => { }); await predefinito(); stato('Dummy predefinito ripristinato.'); };
+
 try {
-  const { scene } = await new GLTFLoader().loadAsync('dummy.glb');
-  scene.position.copy(PERNO).negate();
-  testa.add(scene);
-  mascella = scene.getObjectByName('Mascella');
-  mascellaY0 = mascella.position.y;
+  const m = await ricordato().catch(() => null);
+  if (m) { correnti = m.oggetti; ruoli = m.ruoli; nomeFile = m.nome; try { monta(); mostraRuoli(); } catch { await predefinito(); } }
+  else await predefinito();
   $('avvia').disabled = false;
   stato('Modello pronto. Prova manuale attiva.');
   if (overlay) avvia();
@@ -199,4 +273,4 @@ try {
 renderer.setAnimationLoop(ciclo);
 
 // Per le verifiche dalla console
-window.avatar = { THREE, scena, camera, renderer, testa, misura, attuale, leggi, applica, creaLandmarker };
+window.avatar = { THREE, scena, camera, renderer, testa, get modello() { return modello; }, misura, attuale, leggi, applica, creaLandmarker };
