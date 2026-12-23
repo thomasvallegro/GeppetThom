@@ -26,8 +26,12 @@ select{width:100%;padding:6px;border:1px solid #555b66;border-radius:6px;backgro
 html.overlay,html.overlay body{background:var(--sfondo,transparent);overflow:hidden}
 html.overlay body{display:block}
 html.overlay #vista{height:100vh}
-html.overlay aside{position:fixed;left:0;bottom:0;padding:8px 12px;border-radius:0 6px 0 0}
-html.overlay aside>:not(#stato){display:none}
-html.overlay #stato{margin:0}
-html.overlay.pronto aside{display:none}
+html.overlay:not(.comandi) aside{position:fixed;left:0;bottom:0;padding:8px 12px;border-radius:0 6px 0 0}
+html.overlay:not(.comandi) aside>:not(#stato){display:none}
+html.overlay:not(.comandi) #stato{margin:0}
+html.overlay.pronto:not(.comandi) aside{display:none}
+.solo-overlay{display:none}
+html.overlay.comandi aside{position:fixed;top:0;right:0;bottom:0;width:min(320px,100%)}
+html.overlay.comandi .solo-overlay{display:flex}
+html.overlay.comandi .sito{display:none}
 @media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:50vh auto;height:auto}}

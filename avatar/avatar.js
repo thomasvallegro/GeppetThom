@@ -19,6 +19,22 @@ const sfondo = /^[0-9a-f]{6}$/i.test(query.get('sfondo') ?? '') ? '#' + query.ge
 for (const id of REGOLAZIONI) if (query.has(id) && Number.isFinite(+query.get(id))) $(id).value = query.get(id);
 if (query.has('specchio')) $('specchio').checked = query.get('specchio') !== '0';
 if (query.has('demo')) $('demo').checked = query.get('demo') !== '0';
+// Regolazioni fatte dai comandi dell'overlay (OBS: Interagisci). Valgono per questo link: con un link diverso si riparte dai suoi valori.
+const MEMORIA = 'geppetthom-overlay';
+let webcamVoluta = true;
+if (overlay) try {
+  const m = JSON.parse(localStorage.getItem(MEMORIA));
+  if (m?.link === location.search) {
+    for (const id of REGOLAZIONI) if (Number.isFinite(+m.valori[id])) $(id).value = m.valori[id];
+    $('specchio').checked = m.specchio; $('demo').checked = m.demo; webcamVoluta = m.webcam;
+  }
+} catch { }                                                  // memoria assente o illeggibile: valgono i valori del link
+function salvaOverlay() {
+  if (overlay) try {
+    localStorage.setItem(MEMORIA, JSON.stringify({ link: location.search, valori: Object.fromEntries(REGOLAZIONI.map(id => [id, $(id).value])),
+      specchio: $('specchio').checked, demo: $('demo').checked, webcam: webcamVoluta }));
+  } catch { }
+}
 if (overlay) {
   document.documentElement.classList.add('overlay');
   if (sfondo) document.documentElement.style.setProperty('--sfondo', sfondo);
@@ -183,7 +199,7 @@ async function avvia() {
 }
 // In overlay nessuno puo' premere il pulsante: se la webcam manca o e' occupata si ritenta da soli.
 function riprovaDopo() { if (overlay) { clearTimeout(riprova); riprova = setTimeout(() => { if (!flusso && !$('avvia').disabled) avvia(); }, 10000); } }
-$('avvia').onclick = avvia;
+$('avvia').onclick = () => { webcamVoluta = !flusso; salvaOverlay(); avvia(); };
 const calibra = () => {
   if (!voltoVisto) return;
   neutro.copy(misura.q).invert(); sguardo0.x = misura.occX; sguardo0.y = misura.occY; sopr0 = [...misura.sopr];
@@ -232,6 +248,20 @@ $('copia').onclick = async () => {
 // Toccare un cursore della prova manuale spegne la demo
 for (const i of document.querySelectorAll('#manuale input[type=range]')) i.addEventListener('input', () => { $('demo').checked = false; });
 $('demo').onchange = () => stato(senzaWebcam());
+// Comandi nell'overlay: un clic sull'avatar li apre e li chiude. Sono parte della pagina, quindi finche' sono aperti si vedono anche in scena.
+if (overlay) {
+  const comandi = aperti => document.documentElement.classList.toggle('comandi', aperti);
+  $('vista').addEventListener('click', () => comandi());
+  $('chiudi').onclick = () => comandi(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape') comandi(false); });
+  $('azzera').onclick = () => { localStorage.removeItem(MEMORIA); location.reload(); };
+  for (const tipo of ['input', 'change']) document.querySelector('aside').addEventListener(tipo, salvaOverlay);
+  // Le Sorgenti browser di OBS non disegnano le tendine dei menu: qui ogni clic passa alla voce successiva.
+  $('ruoli').addEventListener('mousedown', e => {
+    const s = e.target.closest('select'); if (!s) return;
+    e.preventDefault(); s.selectedIndex = (s.selectedIndex + 1) % s.options.length; s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
 const specchia = () => video.classList.toggle('specchio', $('specchio').checked);
 $('specchio').onchange = specchia; specchia();
 
@@ -298,7 +328,7 @@ try {
   else await predefinito();
   $('avvia').disabled = false;
   stato('Modello pronto. ' + senzaWebcam());
-  if (overlay) { avviso(false); avvia(); }
+  if (overlay) { avviso(false); if (webcamVoluta) avvia(); }
 } catch (e) { stato('Modello non caricato: ' + e.message); }
 renderer.setAnimationLoop(ciclo);
 

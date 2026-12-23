@@ -14,7 +14,8 @@
 <body>
 <main id="vista" aria-label="Avatar 3D"></main>
 <aside>
-  <p class="nota"><a href="../">← GeppetThom</a></p>
+  <p class="nota sito"><a href="../">← GeppetThom</a></p>
+  <div class="riga solo-overlay"><button id="chiudi" type="button">Chiudi comandi</button><button id="azzera" type="button">Valori del link</button></div>
   <h1>Avatar</h1>
   <p id="stato" role="status">Carico il modello…</p>
   <div class="riga">
@@ -63,10 +64,10 @@
     <label>Sopracciglia su/giù <output></output><input id="pSoA" type="range" min="-1" max="1" step="0.05" value="0"></label>
     <label>Sopracciglia inclinazione <output></output><input id="pSoI" type="range" min="-1" max="1" step="0.05" value="0"></label>
   </fieldset>
-  <fieldset><legend>Overlay per OBS</legend>
+  <fieldset class="sito"><legend>Overlay per OBS</legend>
     <label>Sfondo <select id="sfondo"><option value="">Trasparente (Sorgente browser)</option><option value="00ff00">Verde (Cattura finestra + Chroma key)</option></select></label>
     <div class="riga"><button id="apri" type="button">Apri overlay</button><button id="copia" type="button">Copia link</button></div>
-    <p class="nota">Il link conserva le regolazioni qui sopra. Nell’overlay la webcam parte da sola e, finché non trova un volto, il pupazzo si muove in automatico; guarda dritto all’avvio, oppure premi C per ricalibrare. Un .obj caricato qui compare nell’overlay solo se lo apri da questo stesso browser: per una Sorgente browser di OBS vale il modello predefinito.</p>
+    <p class="nota">Il link conserva le regolazioni qui sopra. Nell’overlay la webcam parte da sola e, finché non trova un volto, il pupazzo si muove in automatico; guarda dritto all’avvio, oppure premi C per ricalibrare. In OBS, tasto destro sulla fonte → <b>Interagisci</b>: un clic sull’avatar apre questi stessi comandi, che restano salvati. Finché sono aperti si vedono anche in scena. Un .obj caricato qui compare nell’overlay solo se lo apri da questo stesso browser: per una Sorgente browser di OBS vale il modello predefinito.</p>
   </fieldset>
   <p class="nota">Il video è elaborato nel browser e non viene registrato.</p>
 </aside>
