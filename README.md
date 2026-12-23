@@ -19,6 +19,13 @@ Gira interamente nel browser (GitHub Pages): apri la pagina, carica il modello, 
 - Locale: `python3 -m http.server` nella cartella del repo e apri `http://localhost:8000`.
 - Da riga di comando (Node 20+): `node test/run_node.mjs modello.obj cartella_uscita`
 
+## Avatar con webcam e overlay per OBS
+La pagina `avatar/` muove testa e mascella rigida con la webcam (MediaPipe Face Landmarker, `jawOpen` e posa della testa).
+Il video resta nel browser; three.js, MediaPipe e il modello di tracciamento vengono caricati da internet.
+
+- **Cattura finestra (metodo semplice):** sfondo *Verde*, **Apri overlay**, poi in OBS *Cattura finestra* con filtro *Chroma key*. La finestra deve restare visibile.
+- **Sorgente browser (sfondo trasparente):** **Copia link** e incollalo in una *Sorgente browser*. OBS di norma non concede la webcam a queste sorgenti: puo' servire avviarlo con `--enable-media-stream` e consentirgli la fotocamera in Impostazioni di Sistema. Non verificato.
+
 ## Limiti noti (leggili)
 - I valori iniziali dei parametri sono tarati su **un solo modello**. Le ancore principali (posizione z dell'asta, palato, volta cranica, quota della mandibola) vengono rilevate dalla geometria; le altre sono offset dal palato e dall'asta (vedi `DEFAULTS` in `src/core.js`). Su teste molto diverse vanno controllate: il report mostra ogni ancora e le collisioni.
 - Orientamento atteso: Y su, volto verso +Z (esportazione di Nomad). Altri orientamenti non sono ancora gestiti.
