@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avatar – GeppetThom</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/",
+"tasks-vision":"https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/vision_bundle.mjs"}}</script>
+</head>
+<body>
+<main id="vista" aria-label="Avatar 3D"></main>
+<aside>
+  <p class="nota"><a href="../">← GeppetThom</a></p>
+  <h1>Avatar Dummy</h1>
+  <p id="stato" role="status">Carico il modello…</p>
+  <div class="riga">
+    <button id="avvia" disabled>Avvia webcam</button>
+    <button id="calibra" disabled>Calibra posa neutra</button>
+  </div>
+  <video id="video" playsinline muted hidden></video>
+  <fieldset><legend>Misure</legend>
+    <dl>
+      <dt>jawOpen</dt><dd id="mJaw">–</dd>
+      <dt>Corsa mascella</dt><dd id="mCorsa">–</dd>
+      <dt>Imbardata / beccheggio / rollio</dt><dd id="mRot">–</dd>
+      <dt>Rilevamenti al secondo</dt><dd id="mFps">–</dd>
+    </dl>
+  </fieldset>
+  <fieldset><legend>Regolazioni</legend>
+    <label>Corsa massima <output></output><input id="corsa" type="range" min="0.02" max="0.12" step="0.005" value="0.09" data-mm></label>
+    <label>jawOpen a bocca chiusa <output></output><input id="soglia" type="range" min="0" max="0.3" step="0.01" value="0.05"></label>
+    <label>jawOpen a corsa massima <output></output><input id="pieno" type="range" min="0.31" max="1" step="0.01" value="0.6"></label>
+    <label>Smorzamento (ms) <output></output><input id="tau" type="range" min="0" max="200" step="5" value="50"></label>
+    <label class="spunta"><input id="specchio" type="checkbox" checked> Movimento a specchio</label>
+  </fieldset>
+  <fieldset id="manuale"><legend>Prova manuale (senza webcam)</legend>
+    <label>jawOpen <output></output><input id="pJaw" type="range" min="0" max="1" step="0.01" value="0"></label>
+    <label>Imbardata (°) <output></output><input id="pYaw" type="range" min="-60" max="60" step="1" value="0"></label>
+    <label>Beccheggio (°) <output></output><input id="pPitch" type="range" min="-40" max="40" step="1" value="0"></label>
+    <label>Rollio (°) <output></output><input id="pRoll" type="range" min="-40" max="40" step="1" value="0"></label>
+  </fieldset>
+  <fieldset><legend>Overlay per OBS</legend>
+    <label>Sfondo <select id="sfondo"><option value="">Trasparente (Sorgente browser)</option><option value="00ff00">Verde (Cattura finestra + Chroma key)</option></select></label>
+    <div class="riga"><button id="apri" type="button">Apri overlay</button><button id="copia" type="button">Copia link</button></div>
+    <p class="nota">Il link conserva le regolazioni qui sopra. Nell’overlay la webcam parte da sola; guarda dritto all’avvio, oppure premi C per ricalibrare.</p>
+  </fieldset>
+  <p class="nota">Il video è elaborato nel browser e non viene registrato.</p>
+</aside>
+<script type="module" src="avatar.js"></script>
+</body>
+</html>

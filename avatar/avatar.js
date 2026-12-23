@@ -1,0 +1,202 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
+const MODELLO = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+const MM_PER_UNITA = 125;                          // ipotesi: capelli larghi 0,80 unità = 100 mm
+const PERNO = new THREE.Vector3(0, -0.35, -0.05);  // centro di rotazione, vicino alla base del cranio
+
+const $ = id => document.getElementById(id);
+const num = id => parseFloat($(id).value);
+const stato = t => { $('stato').textContent = t; };
+
+// ---------- overlay per OBS: ?overlay=1&sfondo=00ff00&corsa=…&soglia=…&pieno=…&tau=…&specchio=0 ----------
+const REGOLAZIONI = ['corsa', 'soglia', 'pieno', 'tau'];
+const query = new URLSearchParams(location.search);
+const overlay = query.get('overlay') === '1';
+const sfondo = /^[0-9a-f]{6}$/i.test(query.get('sfondo') ?? '') ? '#' + query.get('sfondo') : null;
+for (const id of REGOLAZIONI) if (query.has(id) && Number.isFinite(+query.get(id))) $(id).value = query.get(id);
+if (query.has('specchio')) $('specchio').checked = query.get('specchio') !== '0';
+if (overlay) {
+  document.documentElement.classList.add('overlay');
+  if (sfondo) document.documentElement.style.setProperty('--sfondo', sfondo);
+}
+
+// ---------- scena ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+$('vista').append(renderer.domElement);
+const scena = new THREE.Scene();
+if (!overlay) scena.background = new THREE.Color(0x33373e);   // in overlay il canvas resta trasparente
+const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20);
+camera.position.set(0, -0.12, 3.5);
+camera.lookAt(0, -0.12, 0);
+scena.add(new THREE.HemisphereLight(0xffffff, 0x6b5a50, 1.6));
+const luce = new THREE.DirectionalLight(0xffffff, 2.2);
+luce.position.set(-1.5, 2, 3);
+scena.add(luce);
+const testa = new THREE.Group();                   // ruota tutto attorno al PERNO
+testa.position.copy(PERNO);
+scena.add(testa);
+
+function ridimensiona() {
+  const { clientWidth: w, clientHeight: h } = $('vista');
+  if (!w || !h) return;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(ridimensiona).observe($('vista'));
+ridimensiona();
+
+let mascella, mascellaY0 = 0;
+
+// ---------- stato del movimento ----------
+const misura = { q: new THREE.Quaternion(), jaw: 0 };      // ultima misura (soggetto, non specchiata)
+const neutro = new THREE.Quaternion();                     // inverso della posa neutra
+const attuale = { q: new THREE.Quaternion(), jaw: 0 };     // valori smorzati
+let attivo = false, voltoVisto = false, daCalibrare = 0;
+
+const corsaDaJaw = j => THREE.MathUtils.clamp((j - num('soglia')) / (num('pieno') - num('soglia')), 0, 1);
+
+const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+function leggi(risultato) {
+  voltoVisto = risultato.faceBlendshapes?.length > 0 && risultato.facialTransformationMatrixes?.length > 0;
+  if (!voltoVisto) return false;                           // volto perso: resta l'ultima posa
+  misura.jaw = risultato.faceBlendshapes[0].categories.find(c => c.categoryName === 'jawOpen').score;
+  _m.fromArray(risultato.facialTransformationMatrixes[0].data).decompose(_p, misura.q, _s);
+  return true;
+}
+
+const _t = new THREE.Quaternion(), _e = new THREE.Euler();
+function applica(dt) {
+  let jaw;
+  if (attivo) {
+    _t.copy(misura.q).multiply(neutro);
+    if ($('specchio').checked) _t.set(_t.x, -_t.y, -_t.z, _t.w);   // riflessione sul piano sagittale
+    jaw = misura.jaw;
+  } else {
+    const r = THREE.MathUtils.degToRad;
+    _t.setFromEuler(_e.set(r(num('pPitch')), r(num('pYaw')), r(num('pRoll')), 'YXZ'));
+    jaw = num('pJaw');
+  }
+  const tau = num('tau') / 1000, a = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
+  attuale.q.slerp(_t, a);
+  attuale.jaw += (corsaDaJaw(jaw) - attuale.jaw) * a;
+  testa.quaternion.copy(attuale.q);
+  const corsa = attuale.jaw * num('corsa');
+  if (mascella) mascella.position.y = mascellaY0 - corsa;
+
+  $('mJaw').textContent = jaw.toFixed(2);
+  $('mCorsa').textContent = (corsa * MM_PER_UNITA).toFixed(1) + ' mm';
+  _e.setFromQuaternion(attuale.q, 'YXZ');
+  $('mRot').textContent = [_e.y, _e.x, _e.z].map(v => Math.round(THREE.MathUtils.radToDeg(v)) + '°').join(' / ');
+}
+
+// ---------- tracciamento ----------
+async function creaLandmarker(runningMode) {
+  const { FaceLandmarker, FilesetResolver } = await import('tasks-vision');
+  const fileset = await FilesetResolver.forVisionTasks(MP);
+  const opzioni = delegate => ({
+    baseOptions: { modelAssetPath: MODELLO, delegate }, runningMode, numFaces: 1,
+    outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
+  try { return await FaceLandmarker.createFromOptions(fileset, opzioni('GPU')); }
+  catch { return FaceLandmarker.createFromOptions(fileset, opzioni('CPU')); }
+}
+
+const video = $('video');
+let landmarker, flusso, ultimoTempo = -1, conta = 0, daQuando = 0;
+
+function ferma(messaggio) {
+  flusso?.getTracks().forEach(t => t.stop());
+  flusso = null; attivo = false; voltoVisto = false; video.hidden = true;
+  $('manuale').disabled = false; $('calibra').disabled = true;
+  $('avvia').textContent = 'Avvia webcam'; $('mFps').textContent = '–';
+  document.documentElement.classList.remove('pronto');
+  stato(messaggio);
+}
+
+async function avvia() {
+  if (flusso) return ferma('Webcam ferma. Prova manuale attiva.');
+  $('avvia').disabled = true;
+  try {
+    stato('Carico il tracciamento…');
+    landmarker ??= await creaLandmarker('VIDEO');
+    stato('Consenti l’uso della webcam.');
+    flusso = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' }, audio: false });
+    video.srcObject = flusso; video.hidden = false; await video.play();
+    attivo = true; daCalibrare = overlay ? 15 : 0; ultimoTempo = -1; conta = 0; daQuando = performance.now();
+    $('manuale').disabled = true; $('avvia').textContent = 'Ferma webcam';
+    stato('Cerco il volto…');
+  } catch (e) {
+    ferma(e.name === 'NotAllowedError' ? 'Webcam non consentita dal browser.'
+        : e.name === 'NotFoundError' ? 'Nessuna webcam trovata.' : 'Errore: ' + e.message);
+  } finally { $('avvia').disabled = false; }
+}
+$('avvia').onclick = avvia;
+const calibra = () => { if (voltoVisto) neutro.copy(misura.q).invert(); };
+$('calibra').onclick = calibra;
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && !e.metaKey && !e.ctrlKey) calibra(); });
+
+function traccia(ora) {
+  if (!attivo || video.readyState < 2 || video.currentTime === ultimoTempo) return;
+  ultimoTempo = video.currentTime;
+  leggi(landmarker.detectForVideo(video, ora));
+  if (voltoVisto && daCalibrare && --daCalibrare === 0) calibra();   // in overlay: posa neutra dopo 15 rilevamenti
+  if (voltoVisto) document.documentElement.classList.add('pronto');
+  $('calibra').disabled = !voltoVisto;
+  stato(voltoVisto ? 'Tracciamento attivo.' : 'Volto non visibile: mantengo l’ultima posa.');
+  if (++conta && ora - daQuando > 1000) {
+    $('mFps').textContent = Math.round(conta * 1000 / (ora - daQuando)); conta = 0; daQuando = ora;
+  }
+}
+
+// ---------- interfaccia ----------
+for (const i of document.querySelectorAll('input[type=range]')) {
+  const scrivi = () => {
+    i.parentElement.querySelector('output').textContent =
+      'mm' in i.dataset ? (i.value * MM_PER_UNITA).toFixed(1) + ' mm' : i.value;
+  };
+  i.addEventListener('input', scrivi); scrivi();
+}
+function linkOverlay() {
+  const u = new URL(location.pathname, location.href);
+  u.searchParams.set('overlay', '1');
+  if ($('sfondo').value) u.searchParams.set('sfondo', $('sfondo').value);
+  for (const id of REGOLAZIONI) u.searchParams.set(id, $(id).value);
+  u.searchParams.set('specchio', $('specchio').checked ? '1' : '0');
+  return u.href;
+}
+$('apri').onclick = () => {
+  if (flusso) ferma('Webcam ferma: la usa l’overlay.');
+  open(linkOverlay(), '_blank', 'popup,width=720,height=720');
+};
+$('copia').onclick = async () => {
+  try { await navigator.clipboard.writeText(linkOverlay()); stato('Link overlay copiato.'); }
+  catch { prompt('Copia il link:', linkOverlay()); }
+};
+const specchia = () => video.classList.toggle('specchio', $('specchio').checked);
+$('specchio').onchange = specchia; specchia();
+
+let prima = performance.now();
+function ciclo(ora) {
+  const dt = Math.min(Math.max(ora - prima, 0) / 1000, 0.1); prima = ora;
+  try { traccia(ora); } catch (e) { ferma('Errore di tracciamento: ' + e.message); }
+  applica(dt);
+  renderer.render(scena, camera);
+}
+
+try {
+  const { scene } = await new GLTFLoader().loadAsync('dummy.glb');
+  scene.position.copy(PERNO).negate();
+  testa.add(scene);
+  mascella = scene.getObjectByName('Mascella');
+  mascellaY0 = mascella.position.y;
+  $('avvia').disabled = false;
+  stato('Modello pronto. Prova manuale attiva.');
+  if (overlay) avvia();
+} catch (e) { stato('Modello non caricato: ' + e.message); }
+renderer.setAnimationLoop(ciclo);
+
+// Per le verifiche dalla console
+window.avatar = { THREE, scena, camera, renderer, testa, misura, attuale, leggi, applica, creaLandmarker };
