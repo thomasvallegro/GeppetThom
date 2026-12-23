@@ -20,7 +20,10 @@ Gira interamente nel browser (GitHub Pages): apri la pagina, carica il modello, 
 - Da riga di comando (Node 20+): `node test/run_node.mjs modello.obj cartella_uscita`
 
 ## Avatar con webcam e overlay per OBS
-La pagina `avatar/` muove testa e mascella rigida con la webcam (MediaPipe Face Landmarker, `jawOpen` e posa della testa).
+La pagina `avatar/` muove testa, mascella rigida, occhi e sopracciglia con la webcam (MediaPipe Face Landmarker: posa della testa e blendshape).
+Accetta file `.obj` propri: a ogni oggetto si assegna un ruolo (testa, mascella, occhi, sopracciglia, fisso), proposto dal nome. Servono oggetti separati,
+asse Y verso l'alto e volto verso +Z. I colori letti sono quelli per vertice (in Blender: opzione *Colors* dell'esportazione OBJ), non le texture.
+Il modello caricato resta nella memoria del browser e compare anche nell'overlay aperto dallo stesso browser.
 Il video resta nel browser; three.js, MediaPipe e il modello di tracciamento vengono caricati da internet.
 
 - **Cattura finestra (metodo semplice):** sfondo *Verde*, **Apri overlay**, poi in OBS *Cattura finestra* con filtro *Chroma key*. La finestra deve restare visibile.
