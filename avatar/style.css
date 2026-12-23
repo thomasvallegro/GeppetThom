@@ -11,6 +11,7 @@ button{flex:1;padding:8px;border:1px solid #555b66;border-radius:6px;background:
 button:disabled{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible{outline:2px solid #e6b48f;outline-offset:2px}
 video{width:100%;border-radius:6px;margin-bottom:12px}
+audio{width:100%;margin:4px 0}
 video.specchio{transform:scaleX(-1)}
 fieldset{border:0;border-top:1px solid #363a42;padding:8px 0;margin:0 0 8px}
 fieldset:disabled{opacity:.45}

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RUOLI, leggiGLB, leggiOBJ, ruoliDaiNomi, costruisci, muoviSopracciglio, ricorda, ricordato, dimentica } from './modello.js';
 import { posaDemo } from './demo.js';
+import { analizza, pianifica, posaAudio } from './audio.js';
 
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm';
 const MODELLO = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -12,7 +13,7 @@ const num = id => parseFloat($(id).value);
 const stato = t => { $('stato').textContent = t; };
 
 // ---------- overlay per OBS: ?overlay=1&sfondo=00ff00&corsa=…&soglia=…&pieno=…&tau=…&specchio=0 ----------
-const REGOLAZIONI = ['corsa', 'soglia', 'pieno', 'tau', 'occhi', 'sopr', 'soprg', 'ombra', 'ombras', 'ombrad', 'ombrat'];
+const REGOLAZIONI = ['scala', 'sens', 'corsa', 'soglia', 'pieno', 'tau', 'occhi', 'sopr', 'soprg', 'ombra', 'ombras', 'ombrad', 'ombrat'];
 const query = new URLSearchParams(location.search);
 const overlay = query.get('overlay') === '1';
 const sfondo = /^[0-9a-f]{6}$/i.test(query.get('sfondo') ?? '') ? '#' + query.get('sfondo') : null;
@@ -72,8 +73,10 @@ function ridimensiona() {
   renderer.setSize(w, h);
   ombreggia();
   camera.aspect = w / h;
+  camera.zoom = num('scala');                        // ingrandisce attorno al centro della vista
   camera.updateProjectionMatrix();
 }
+$('scala').addEventListener('input', ridimensiona);
 new ResizeObserver(ridimensiona).observe($('vista'));
 ridimensiona();
 
@@ -110,11 +113,16 @@ function leggi(risultato) {
 const _t = new THREE.Quaternion(), _e = new THREE.Euler();
 function applica(dt) {
   let jaw, ox, oy, so;
-  const ora = agganciato ? 'webcam' : $('demo').checked ? 'demo' : 'manuale';
+  const suona = parlato && !audio.paused && !audio.ended;
+  const ora = suona ? 'audio' : agganciato ? 'webcam' : $('demo').checked ? 'demo' : 'manuale';
   if (ora !== sorgente) { if (sorgente) passaggio = 1; sorgente = ora; }
   passaggio = Math.max(0, passaggio - dt / 1.2);
   const r = THREE.MathUtils.degToRad;
-  if (ora === 'webcam') {
+  if (ora === 'audio') {
+    const d = posaAudio(parlato, pose, audio.currentTime + num('tau') / 1000, num('sens'));   // anticipo pari allo smorzamento
+    _t.setFromEuler(_e.set(r(d.pitch), r(d.yaw), r(d.roll), 'YXZ'));
+    jaw = num('soglia') + d.bocca * (num('pieno') - num('soglia')); [ox, oy] = d.occhi; so = d.sopr;
+  } else if (ora === 'webcam') {
     _t.copy(misura.q).multiply(neutro);
     if ($('specchio').checked) _t.set(_t.x, -_t.y, -_t.z, _t.w);   // riflessione sul piano sagittale
     jaw = misura.jaw;
@@ -130,9 +138,10 @@ function applica(dt) {
     jaw = num('pJaw'); ox = num('pOcX'); oy = num('pOcY');
     so = [num('pSoA'), num('pSoI'), num('pSoA'), num('pSoI')];
   }
-  const tau = Math.max(num('tau') / 1000, 0.3 * passaggio), a = tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
+  const quota = tau => tau > 0 ? 1 - Math.exp(-dt / tau) : 1;
+  const a = quota(Math.max(num('tau') / 1000, 0.3 * passaggio));
   attuale.q.slerp(_t, a);
-  attuale.jaw += (corsaDaJaw(jaw) - attuale.jaw) * a;
+  attuale.jaw += (corsaDaJaw(jaw) - attuale.jaw) * (ora === 'audio' ? quota(num('tau') / 1000) : a);   // con l'audio la bocca non aspetta il passaggio
   testa.quaternion.copy(attuale.q);
   const lim = v => THREE.MathUtils.clamp(v, -1, 1), max = THREE.MathUtils.degToRad(num('occhi'));
   attuale.occX += (lim(ox) - attuale.occX) * a;
@@ -153,6 +162,28 @@ function applica(dt) {
   _e.setFromQuaternion(attuale.q, 'YXZ');
   $('mRot').textContent = [_e.y, _e.x, _e.z].map(v => Math.round(THREE.MathUtils.radToDeg(v)) + '°').join(' / ');
 }
+
+// ---------- audio registrato ----------
+const audio = $('audio');
+let parlato = null, pose = [], indirizzo = null;            // parlato: inviluppo della voce (audio.js)
+async function caricaAudio(file) {
+  const nuovo = await analizza(file);
+  audio.pause(); if (indirizzo) URL.revokeObjectURL(indirizzo);
+  parlato = nuovo; pose = pianifica(parlato);
+  audio.src = indirizzo = URL.createObjectURL(file); audio.hidden = false;
+  $('nomeAudio').textContent = file.name;
+}
+$('fileAudio').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  stato('Analizzo ' + file.name + '…');
+  try {
+    await caricaAudio(file);
+    await ricorda(file, 'audio').catch(() => { });          // disponibile anche nell'overlay aperto da questo browser
+    stato('Audio pronto: premi Play.');
+  } catch (err) { stato('Audio non caricato: ' + (err.name === 'EncodingError' ? 'formato non leggibile dal browser' : err.message)); }
+};
+audio.addEventListener('play', () => { if (audio.currentTime < .1) pose = pianifica(parlato); });
+audio.addEventListener('ended', () => { if ($('ripeti').checked) { audio.currentTime = 0; audio.play(); } });
 
 // ---------- tracciamento ----------
 async function creaLandmarker(runningMode) {
@@ -337,6 +368,7 @@ try {
   if (m) { correnti = m.oggetti; ruoli = m.ruoli; nomeFile = m.nome; try { monta(); mostraRuoli(); } catch { await predefinito(); } }
   else await predefinito();
   $('avvia').disabled = false;
+  ricordato('audio').then(f => f && caricaAudio(f)).catch(() => { });
   stato('Modello pronto. ' + senzaWebcam());
   if (overlay) { avviso(false); if (webcamVoluta) avvia(); }
 } catch (e) { stato('Modello non caricato: ' + e.message); }

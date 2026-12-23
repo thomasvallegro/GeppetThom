@@ -149,6 +149,6 @@ async function db(modo, azione) {
   try { return await new Promise((ok, no) => { const t = d.transaction('modello', modo), r = azione(t.objectStore('modello')); t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error); }); }
   finally { d.close(); }
 }
-export const ricorda = dati => db('readwrite', s => s.put(dati, 'corrente'));
-export const ricordato = () => db('readonly', s => s.get('corrente'));
+export const ricorda = (dati, chiave = 'corrente') => db('readwrite', s => s.put(dati, chiave));
+export const ricordato = (chiave = 'corrente') => db('readonly', s => s.get(chiave));
 export const dimentica = () => db('readwrite', s => s.delete('corrente'));

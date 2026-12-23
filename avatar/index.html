@@ -40,7 +40,16 @@
       <dt>Rilevamenti al secondo</dt><dd id="mFps">–</dd>
     </dl>
   </fieldset>
+  <fieldset><legend>Audio registrato</legend>
+    <label>File audio con la voce <input id="fileAudio" type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac"></label>
+    <p class="nota" id="nomeAudio"></p>
+    <audio id="audio" controls hidden></audio>
+    <label>Sensibilità bocca <output></output><input id="sens" type="range" min="0.3" max="2" step="0.05" value="1"></label>
+    <label class="spunta"><input id="ripeti" type="checkbox"> Ripeti</label>
+    <p class="nota">Durante la riproduzione la voce apre la mascella, con pose ed espressioni casuali, diverse ogni volta. Alla fine o in pausa tornano la webcam o la demo. Il file resta nel tuo browser. Meglio una voce senza musica: anche la musica aprirebbe la bocca.</p>
+  </fieldset>
   <fieldset><legend>Regolazioni</legend>
+    <label>Dimensione avatar <output></output><input id="scala" type="range" min="0.3" max="1.5" step="0.05" value="1"></label>
     <label>Corsa massima <output></output><input id="corsa" type="range" min="0.02" max="0.12" step="0.005" value="0.09" data-mm></label>
     <label>jawOpen a bocca chiusa <output></output><input id="soglia" type="range" min="0" max="0.3" step="0.01" value="0.05"></label>
     <label>jawOpen a corsa massima <output></output><input id="pieno" type="range" min="0.31" max="1" step="0.01" value="0.6"></label>
