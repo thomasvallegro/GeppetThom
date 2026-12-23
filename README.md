@@ -27,7 +27,8 @@ Il modello caricato resta nella memoria del browser e compare anche nell'overlay
 Il video resta nel browser; three.js, MediaPipe e il modello di tracciamento vengono caricati da internet.
 
 - **Cattura finestra (metodo semplice):** sfondo *Verde*, **Apri overlay**, poi in OBS *Cattura finestra* con filtro *Chroma key*. La finestra deve restare visibile.
-- **Sorgente browser (sfondo trasparente):** **Copia link** e incollalo in una *Sorgente browser*. OBS di norma non concede la webcam a queste sorgenti: puo' servire avviarlo con `--enable-media-stream` e consentirgli la fotocamera in Impostazioni di Sistema. Non verificato.
+- **Sorgente browser (sfondo trasparente):** **Copia link** e incollalo in una *Sorgente browser*. OBS di norma non concede la webcam a queste sorgenti: chiudilo e avvialo con `open -a OBS --args --enable-media-stream` (macOS), e consentigli la fotocamera in Impostazioni di Sistema. Provato con OBS 33.0.3 su un solo Mac.
+- **Senza webcam:** il pupazzo si muove da solo con una sequenza di espressioni in loop (`demo.js`); quando la webcam trova il volto, segue quello. Si disattiva con `demo=0` nel link.
 
 ## Limiti noti (leggili)
 - I valori iniziali dei parametri sono tarati su **un solo modello**. Le ancore principali (posizione z dell'asta, palato, volta cranica, quota della mandibola) vengono rilevate dalla geometria; le altre sono offset dal palato e dall'asta (vedi `DEFAULTS` in `src/core.js`). Su teste molto diverse vanno controllate: il report mostra ogni ancora e le collisioni.
