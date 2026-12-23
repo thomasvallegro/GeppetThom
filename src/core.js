@@ -148,11 +148,21 @@ function rayHitsY(mesh, x, z, y0 = -1e4) { // quote y delle intersezioni di una 
 export function detect(headMesh, jawMesh, cfg) {
   const hb = meshBounds(headMesh.pos), jb = meshBounds(jawMesh.pos);
   // z dell'asta: dove la mandibola e' piu' spessa lungo y sull'asse x=0 (campionamento ogni mm)
-  let best = null;
+  const cand = [];
   for (let z = jb.min[2] + 2; z <= jb.max[2] - 2; z += 1) {
     const h = rayHitsY(jawMesh, X0, z); if (h.length < 2) continue;
-    const th = h[h.length - 1] - h[0]; if (!best || th > best.th) best = { z, th, top: h[h.length - 1] };
+    cand.push({ z, th: h[h.length - 1] - h[0], top: h[h.length - 1] });
   }
+  cand.sort((a, b) => b.th - a.th);
+  // La sola mandibola non basta: sopra il palato il cranio deve contenere asta e capocorda con la parete attorno.
+  // Tra i punti con almeno il 60% dello spessore massimo vince il piu' spesso che ha una colonna continua.
+  const R = 3.2 + cfg.wall, up = cfg.wall + cfg.capocordaUp + 7.5 + cfg.wall;
+  const columnOk = (c) => [[0, 0], [0, R], [0, -R], [R, 0], [-R, 0]].every(([dx, dz]) => {
+    // partendo appena sopra il palato: punto interno (intersezioni dispari) e nessuna uscita per tutta l'altezza
+    const y0 = c.top + cfg.wall + 2, h = rayHitsY(headMesh, X0 + dx, c.z + dz).filter(y => y > y0);
+    return h.length % 2 === 1 && h[0] - y0 >= up;
+  });
+  const best = cand.filter(c => c.th >= 0.6 * cand[0].th).find(columnOk) ?? cand[0];
   const rodZ = cfg.rodZ ?? Math.round((best?.z ?? (jb.min[2] + jb.max[2]) / 2) * 2) / 2;
   const jawTop = rayHitsY(jawMesh, X0, rodZ); const jawTopY = jawTop.length ? jawTop[jawTop.length - 1] : jb.max[1];
   return { hb, jb, rodZ, jawTopY };
@@ -223,7 +233,12 @@ export async function build(wasm, input, userCfg, log = () => { }, progress = ()
   const plate = box(-15, 15, palateTop - 0.1, palateTop + 3.1, ZR - 17, ZR + 2);
   const tube = cylY(0, ZR, palateTop - 0.1, palateTop + 7.1, 3.0);
   const cheeks = diff(union([box(-3.6, -2.0, PY - 4, PY + 4, PZ - 3.5, PZ + 3.5), box(2.0, 3.6, PY - 4, PY + 4, PZ - 3.5, PZ + 3.5)]), cylX(PY, PZ, -5, 5, 1.0));
-  const boss = diff(cylY(0, ZR, innerTop - 3.9, innerTop + 0.8, 3.2), cylX(innerTop - 2, ZR, -4, 4, 1.0));
+  let solid = null; try { solid = fix(H.pos, H.tri, K); } catch (e) { warn('la mesh della testa non e\' un solido chiuso: non posso controllare se il meccanismo esce dal cranio'); }
+  let boss = diff(cylY(0, ZR, innerTop - 3.9, innerTop + 0.8, 3.2), cylX(innerTop - 2, ZR, -4, 4, 1.0));
+  if (solid) { // sotto una fronte inclinata il cilindro sporgerebbe: lo rifilo 0,6 mm sotto la superficie
+    const under = solid.translate([0, -0.6, 0]), o = diff(boss, under); if (o.volume() > 0.01) log(`attacco elastico rifilato: ${o.volume().toFixed(1)} mm3, z ${o.boundingBox().min[2].toFixed(1)}..${o.boundingBox().max[2].toFixed(1)}`);
+    boss = inter(boss, under);
+  }
   const stat = union([plate, tube, cheeks, boss]);
   front = diff(union([front, stat]), cylY(0, ZR, palateTop - 6, palateTop + 12, cfg.holeR), cylZ(0, PY, 1.0, 12.0, cfg.cordHole));
 
@@ -264,6 +279,14 @@ export async function build(wasm, input, userCfg, log = () => { }, progress = ()
 
   // 8) controlli
   progress(0.8, 'controlli');
+  // il meccanismo deve stare dentro il volume pieno della testa per tutta la corsa
+  if (solid) {
+    const mech = [plate, tube, cheeks, boss, wheel];
+    for (let i = 0; i <= cfg.checkSamples; i++) mech.push(capocorda.translate([0, -STROKE * i / cfg.checkSamples, 0]));
+    const v = diff(inter(union(mech), box(-big, big, palateTop, big, -big, big)), solid).volume();
+    report.checks.push({ name: 'meccanismo fuori dalla testa', mm3: +v.toFixed(2), ok: v <= 0.5 });
+    if (v > 0.5) warn(`il meccanismo esce dalla testa per ${v.toFixed(1)} mm3: sposta l'asta (Posizione z asta)`);
+  }
   const parts = { head: head2, cap, jaw: jawT, handle, ring, pulley: wheel, capocorda, rod };
   const chk = (name, a, b, tol = 2.0) => { const v = inter(a, b).volume(); report.checks.push({ name, mm3: +v.toFixed(2), ok: v <= tol }); if (v > tol) warn(`${name}: sovrapposizione ${v.toFixed(1)} mm3`); };
   chk('manico / testa+collo', handle, head2, 0.5); chk('anello / manico', ring, handle, 0.5); chk('anello / testa+collo', ring, head2, 0.5);
