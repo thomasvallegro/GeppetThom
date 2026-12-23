@@ -1,7 +1,7 @@
 :root{color-scheme:dark;font:14px/1.45 system-ui,sans-serif;background:#23262b;color:#e8e9eb}
 *{box-sizing:border-box}
 body{margin:0;display:grid;grid-template-columns:1fr 320px;height:100vh}
-#vista{min-width:0;min-height:0;overflow:hidden}
+#vista{min-width:0;min-height:0;overflow:hidden;background:#33373e}
 #vista canvas{display:block}
 aside{overflow:auto;padding:16px;background:#191b1f}
 h1{font-size:18px;margin:0 0 4px}
@@ -25,7 +25,7 @@ a{color:#e6b48f}
 select{width:100%;padding:6px;border:1px solid #555b66;border-radius:6px;background:#2d3138;color:inherit;font:inherit}
 html.overlay,html.overlay body{background:var(--sfondo,transparent);overflow:hidden}
 html.overlay body{display:block}
-html.overlay #vista{height:100vh}
+html.overlay #vista{height:100vh;background:none}
 html.overlay:not(.comandi) aside{position:fixed;left:0;bottom:0;padding:8px 12px;border-radius:0 6px 0 0}
 html.overlay:not(.comandi) aside>:not(#stato){display:none}
 html.overlay:not(.comandi) #stato{margin:0}

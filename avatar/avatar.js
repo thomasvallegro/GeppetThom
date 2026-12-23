@@ -12,7 +12,7 @@ const num = id => parseFloat($(id).value);
 const stato = t => { $('stato').textContent = t; };
 
 // ---------- overlay per OBS: ?overlay=1&sfondo=00ff00&corsa=…&soglia=…&pieno=…&tau=…&specchio=0 ----------
-const REGOLAZIONI = ['corsa', 'soglia', 'pieno', 'tau', 'occhi', 'sopr', 'soprg'];
+const REGOLAZIONI = ['corsa', 'soglia', 'pieno', 'tau', 'occhi', 'sopr', 'soprg', 'ombra', 'ombras', 'ombrad', 'ombrat'];
 const query = new URLSearchParams(location.search);
 const overlay = query.get('overlay') === '1';
 const sfondo = /^[0-9a-f]{6}$/i.test(query.get('sfondo') ?? '') ? '#' + query.get('sfondo') : null;
@@ -45,7 +45,7 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 $('vista').append(renderer.domElement);
 const scena = new THREE.Scene();
-if (!overlay) scena.background = new THREE.Color(0x33373e);   // in overlay il canvas resta trasparente
+// il canvas resta sempre trasparente: lo sfondo del sito e' nel CSS, cosi' l'ombra si vede anche li'
 const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20);
 camera.position.set(0, -0.12, 3.5);
 camera.lookAt(0, -0.12, 0);
@@ -57,10 +57,20 @@ const testa = new THREE.Group();                   // ruota tutto attorno al PER
 testa.position.copy(PERNO);
 scena.add(testa);
 
+// Ombra lungo il contorno dell'avatar. Sfocatura e distanza sono in % dell'altezza, quindi uguali a ogni dimensione della fonte;
+// cade in basso a destra, dalla parte opposta alla luce.
+function ombreggia() {
+  const h = $('vista').clientHeight / 100, d = num('ombrad') * h * Math.SQRT1_2, t = Math.round(num('ombrat') * 255);
+  renderer.domElement.style.filter = num('ombra') > 0
+    ? `drop-shadow(${d.toFixed(1)}px ${d.toFixed(1)}px ${(num('ombras') * h).toFixed(1)}px rgb(${t} ${t} ${t} / ${num('ombra')}))` : '';
+}
+for (const id of ['ombra', 'ombras', 'ombrad', 'ombrat']) $(id).addEventListener('input', ombreggia);
+
 function ridimensiona() {
   const { clientWidth: w, clientHeight: h } = $('vista');
   if (!w || !h) return;
   renderer.setSize(w, h);
+  ombreggia();
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }

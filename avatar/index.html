@@ -50,6 +50,13 @@
     <label>Smorzamento (ms) <output></output><input id="tau" type="range" min="0" max="200" step="5" value="50"></label>
     <label class="spunta"><input id="specchio" type="checkbox" checked> Movimento a specchio</label>
   </fieldset>
+  <fieldset><legend>Ombra</legend>
+    <label>Intensità (0 = spenta) <output></output><input id="ombra" type="range" min="0" max="1" step="0.05" value="0"></label>
+    <label>Sfocatura (% altezza) <output></output><input id="ombras" type="range" min="0" max="6" step="0.25" value="2"></label>
+    <label>Distanza (% altezza) <output></output><input id="ombrad" type="range" min="0" max="8" step="0.25" value="2"></label>
+    <label>Tonalità (0 = nera, 1 = bianca) <output></output><input id="ombrat" type="range" min="0" max="1" step="0.05" value="0"></label>
+    <p class="nota">Stacca l’avatar dalle altre fonti: scura su sfondi chiari, chiara su sfondi scuri. Con distanza 0 diventa un alone. Richiede lo sfondo trasparente: con il verde il Chroma key la altera.</p>
+  </fieldset>
   <fieldset><legend>Senza webcam</legend>
     <label class="spunta"><input id="demo" type="checkbox" checked> Movimento automatico (demo in loop)</label>
     <p class="nota">Il pupazzo cambia espressione da solo finché la webcam non trova il volto. Se muovi un cursore qui sotto, la demo si ferma.</p>
